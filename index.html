@@ -1,0 +1,278 @@
+<?php
+session_start();
+require_once 'config.php';
+
+// Debug session
+error_log("Session status: " . (isset($_SESSION['admin_logged_in']) ? 'Logged in' : 'Not logged in'));
+error_log("Session username: " . ($_SESSION['admin_username'] ?? 'Not set'));
+?>
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KVSP1 Edu Assistant - Sistem Maklumat Kolej Vokasional</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        .login-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.7);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .login-form {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            width: 90%;
+            max-width: 400px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: none;
+            border: none;
+            font-size: 2rem;
+            color: white;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="logo">
+                <i class="fas fa-graduation-cap"></i>
+                <h1>KVSP1 Edu Assistant - Sistem Maklumat Kolej Vokasional Sungai Petani 1</h1>
+            </div>
+            <?php if (isset($_SESSION['admin_logged_in'])): ?>
+                <div class="admin-info">
+                    <span>Selamat datang, <?php echo $_SESSION['admin_username']; ?></span>
+                    <a href="admin.php" class="admin-btn">
+                        <i class="fas fa-user-cog"></i> Panel Admin
+                    </a>
+                    <button class="admin-btn" onclick="logout()">
+                        <i class="fas fa-sign-out-alt"></i> Log Keluar
+                    </button>
+                </div>
+            <?php else: ?>
+                <button class="admin-btn" id="adminBtn">
+                    <i class="fas fa-user-cog"></i> Admin Login
+                </button>
+            <?php endif; ?>
+        </header>
+        
+        <div class="chat-container">
+            <div class="chat-header">
+                <i class="fas fa-robot"></i>
+                <h2>KVSP1 Edu Assistant - Tanya apa sahaja tentang KVSP1</h2>
+            </div>
+            <div class="chat-messages" id="chatMessages">
+                <div class="message bot-message">
+                    <p>Hai! Saya KVSP1 Edu Assistant. Saya di sini untuk membantu anda dengan sebarang pertanyaan mengenai:</p>
+                    <div class="info-item">Takwim akademik dan pengajian</div>
+                    <div class="info-item">Aktiviti terkini dan akan datang</div>
+                    <div class="info-item">Maklumat pensyarah dan pihak pengurusan</div>
+                    <div class="info-item">Maklumat semester dan program</div>
+                    <div class="info-item">Pencapaian penting</div>
+                    
+                        <p>Anda boleh bertanya soalan seperti:</p>
+    <div class="info-item">Apa aktiviti yang akan datang?</div>
+    <div class="info-item">Siapa pensyarah Matematik?</div>
+    <div class="info-item">Maklumat Takwim Pengajian Akademik 2025?</div>
+    <div class="info-item">Bila tarikh cuti semester?</div>
+    
+                    <div class="suggestions">
+                        <button class="suggestion-btn" data-question="Apa aktiviti yang akan datang?">Aktiviti Akan Datang</button>
+                        <button class="suggestion-btn" data-question="Siapa pensyarah Matematik?">Pensyarah Matematik</button>
+                        <button class="suggestion-btn" data-question="Maklumat Takwim Pengajian Akademik 2025">Takwim Akademik</button>
+                        <button class="suggestion-btn" data-question="Bila tarikh cuti semester?">Cuti Semester</button>
+                    </div>
+            </div>
+            <div class="chat-input">
+                <input type="text" id="userInput" placeholder="Tanya soalan mengenai KVSP1...">
+                <button id="sendBtn"><i class="fas fa-paper-plane"></i></button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal Login -->
+    <div class="login-modal" id="loginModal">
+        <button class="close-btn" id="closeLogin">&times;</button>
+        <div class="login-form">
+            <h2><i class="fas fa-lock"></i> Admin Login</h2>
+            <div class="form-group">
+                <input type="text" id="username" placeholder="Nama Pengguna" value="admin">
+            </div>
+            <div class="form-group">
+                <input type="password" id="password" placeholder="Kata Laluan" value="kvsp123">
+            </div>
+            <button class="login-btn" id="loginBtn">Log Masuk</button>
+            <div style="margin-top: 15px; font-size: 0.9rem; color: #666;">
+                
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Fungsi untuk berkomunikasi dengan API
+        async function apiCall(action, data = {}) {
+            try {
+                const formData = new FormData();
+                formData.append('action', action);
+                
+                for (const key in data) {
+                    formData.append(key, data[key]);
+                }
+                
+                const response = await fetch('api.php', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                return await response.json();
+            } catch (error) {
+                console.error('API Error:', error);
+                return { success: false, message: 'Ralat rangkaian' };
+            }
+        }
+
+        // Elemen DOM
+        const chatMessages = document.getElementById('chatMessages');
+        const userInput = document.getElementById('userInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const adminBtn = document.getElementById('adminBtn');
+        const loginModal = document.getElementById('loginModal');
+        const closeLogin = document.getElementById('closeLogin');
+        const loginBtn = document.getElementById('loginBtn');
+        const suggestionBtns = document.querySelectorAll('.suggestion-btn');
+
+        // Tunjukkan modal login
+        if (adminBtn) {
+            adminBtn.addEventListener('click', () => {
+                loginModal.style.display = 'flex';
+            });
+        }
+
+        // Tutup modal login
+        if (closeLogin) {
+            closeLogin.addEventListener('click', () => {
+                loginModal.style.display = 'none';
+            });
+        }
+
+        // Fungsi login
+        async function handleLogin() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            
+            if (!username || !password) {
+                alert('Sila masukkan nama pengguna dan kata laluan!');
+                return;
+            }
+            
+            console.log('Attempting login with:', username, password);
+            
+            const result = await apiCall('login', { 
+                username: username, 
+                password: password 
+            });
+            
+            console.log('Login result:', result);
+            
+            if (result.success) {
+                alert('Login berjaya!');
+                location.reload();
+            } else {
+                alert('Login gagal: ' + result.message);
+            }
+        }
+
+        // Event listener untuk butang login
+        if (loginBtn) {
+            loginBtn.addEventListener('click', handleLogin);
+        }
+
+        // Enter key untuk login
+        const passwordInput = document.getElementById('password');
+        if (passwordInput) {
+            passwordInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    handleLogin();
+                }
+            });
+        }
+
+        // Tutup modal ketika klik di luar
+        window.addEventListener('click', (event) => {
+            if (event.target === loginModal) {
+                loginModal.style.display = 'none';
+            }
+        });
+
+        // Fungsi logout
+        async function logout() {
+            const result = await apiCall('logout');
+            if (result.success) {
+                location.reload();
+            }
+        }
+
+        // Fungsi untuk menambah mesej ke chat
+        function addMessage(text, isUser = false) {
+            const messageDiv = document.createElement('div');
+            messageDiv.classList.add('message');
+            messageDiv.classList.add(isUser ? 'user-message' : 'bot-message');
+            
+            const formattedText = text.replace(/\n/g, '<br>');
+            messageDiv.innerHTML = formattedText;
+            
+            chatMessages.appendChild(messageDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        // ... (fungsi chatbot yang lain tetap sama)
+
+        // Event listener untuk butang hantar
+        sendBtn.addEventListener('click', async () => {
+            const question = userInput.value.trim();
+            if (question) {
+                addMessage(question, true);
+                userInput.value = '';
+                
+                // Simulate bot response
+                setTimeout(() => {
+                    addMessage("Ini adalah jawapan contoh. Sistem chatbot sedang dalam pembangunan.");
+                }, 1000);
+            }
+        });
+
+        // Event listener untuk input enter
+        userInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendBtn.click();
+            }
+        });
+
+        // Event listener untuk butang cadangan soalan
+        suggestionBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const question = btn.getAttribute('data-question');
+                userInput.value = question;
+                sendBtn.click();
+            });
+        });
+    </script>
+</body>
+</html>
